@@ -92,6 +92,7 @@
                         <option value="pending" {{ request('status') === 'pending' ? 'selected' : '' }}>Menunggu Review</option>
                         <option value="approved" {{ request('status') === 'approved' ? 'selected' : '' }}>Disetujui</option>
                         <option value="rejected" {{ request('status') === 'rejected' ? 'selected' : '' }}>Ditolak</option>
+                        <option value="empty" {{ request('status') === 'empty' ? 'selected' : '' }}>Kosong / Belum Mengisi</option>
                     </select>
                 </div>
 
@@ -183,10 +184,13 @@
                 <tbody class="divide-y divide-gray-100">
                     @forelse ($logbooks as $logbook)
                         @php
+                            $isVirtual = !empty($logbook->is_virtual) || empty($logbook->id);
                             $namaSiswa = $logbook->student->full_name ?? 'Peserta Magang';
-                            $statusIcon = $logbook->status === \App\Models\Logbook::STATUS_APPROVED
-                                ? 'fa-circle-check'
-                                : ($logbook->status === \App\Models\Logbook::STATUS_REJECTED ? 'fa-circle-xmark' : 'fa-clock');
+                            $statusIcon = $isVirtual
+                                ? ($logbook->status === 'missed' ? 'fa-calendar-xmark' : 'fa-hourglass-empty')
+                                : ($logbook->status === \App\Models\Logbook::STATUS_APPROVED
+                                    ? 'fa-circle-check'
+                                    : ($logbook->status === \App\Models\Logbook::STATUS_REJECTED ? 'fa-circle-xmark' : 'fa-clock'));
                         @endphp
                         <tr class="hover:bg-gray-50/70 transition-colors align-top">
                             <td data-label="Siswa" class="px-6 py-4">
@@ -214,20 +218,24 @@
                                 </div>
                             </td>
                             <td data-label="Kegiatan" class="px-6 py-4">
-                                <div class="text-gray-800 leading-snug max-w-xs">
-                                    {{ \Illuminate\Support\Str::limit($logbook->activity, 120) }}
-                                </div>
-                                @if ($logbook->result)
-                                    <div class="text-[10px] text-gray-400 mt-1 max-w-xs truncate">
-                                        <i class="fa-solid fa-arrow-turn-up text-[8px] mr-0.5"></i>
-                                        {{ \Illuminate\Support\Str::limit($logbook->result, 80) }}
+                                @if($isVirtual)
+                                    <span class="text-gray-400 italic text-xs">{{ $logbook->activity }}</span>
+                                @else
+                                    <div class="text-gray-800 leading-snug max-w-xs">
+                                        {{ \Illuminate\Support\Str::limit($logbook->activity, 120) }}
                                     </div>
-                                @endif
-                                @if ($logbook->isRejected() && $logbook->review_note)
-                                    <div class="text-[10px] text-rose-500 mt-1 max-w-xs truncate">
-                                        <i class="fa-solid fa-circle-exclamation text-[8px] mr-0.5"></i>
-                                        {{ \Illuminate\Support\Str::limit($logbook->review_note, 80) }}
-                                    </div>
+                                    @if ($logbook->result)
+                                        <div class="text-[10px] text-gray-400 mt-1 max-w-xs truncate">
+                                            <i class="fa-solid fa-arrow-turn-up text-[8px] mr-0.5"></i>
+                                            {{ \Illuminate\Support\Str::limit($logbook->result, 80) }}
+                                        </div>
+                                    @endif
+                                    @if ($logbook->isRejected() && $logbook->review_note)
+                                        <div class="text-[10px] text-rose-500 mt-1 max-w-xs truncate">
+                                            <i class="fa-solid fa-circle-exclamation text-[8px] mr-0.5"></i>
+                                            {{ \Illuminate\Support\Str::limit($logbook->review_note, 80) }}
+                                        </div>
+                                    @endif
                                 @endif
                             </td>
                             <td data-label="Status" class="px-6 py-4 text-center">
@@ -238,11 +246,15 @@
                             </td>
                             <td data-label="Aksi" class="px-6 py-4 text-right actions-cell">
                                 <div class="flex items-center justify-end">
-                                    <button type="button" onclick="openReview({{ $logbook->id }})"
-                                        class="px-2.5 py-1.5 border border-gray-200 rounded-lg bg-white hover:bg-gray-50 text-gray-700 font-medium transition flex items-center gap-1 shadow-xs" title="Review Logbook">
-                                        <i class="fa-solid fa-eye text-xs text-gray-500"></i>
-                                        <span>{{ $logbook->isApproved() ? 'Lihat' : 'Review' }}</span>
-                                    </button>
+                                    @if($isVirtual)
+                                        <span class="text-[11px] text-gray-400 italic">Kosong</span>
+                                    @else
+                                        <button type="button" onclick="openReview({{ $logbook->id }})"
+                                            class="px-2.5 py-1.5 border border-gray-200 rounded-lg bg-white hover:bg-gray-50 text-gray-700 font-medium transition flex items-center gap-1 shadow-xs" title="Review Logbook">
+                                            <i class="fa-solid fa-eye text-xs text-gray-500"></i>
+                                            <span>{{ $logbook->isApproved() ? 'Lihat' : 'Review' }}</span>
+                                        </button>
+                                    @endif
                                 </div>
                             </td>
                         </tr>

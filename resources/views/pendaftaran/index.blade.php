@@ -1019,9 +1019,6 @@
                         @if(isset($magangBelumMulai) && $magangBelumMulai)
                         <div class="p-5 bg-gradient-to-r from-emerald-50 via-teal-50 to-emerald-50 border border-emerald-200 rounded-2xl text-xs text-emerald-950 space-y-3 shadow-2xs">
                             <div class="flex items-start gap-3.5">
-                                <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold text-lg shrink-0 shadow-xs">
-                                    <i class="fa-solid fa-circle-check"></i>
-                                </div>
                                 <div>
                                     <div class="flex items-center gap-2 flex-wrap">
                                         <h4 class="text-sm font-bold text-emerald-950">Pengajuan Magang Anda Telah Disetujui!</h4>

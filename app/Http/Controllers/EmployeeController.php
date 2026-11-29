@@ -131,13 +131,21 @@ class EmployeeController extends Controller
             });
         } else {
             $targetDate = $dari ?: $tanggal ?: $todayDate;
-            $queryStudent->where(function ($q) use ($targetDate) {
-                $q->where(function ($periodQ) use ($targetDate) {
-                    $periodQ->where('start_date', '<=', $targetDate)
-                            ->where('end_date', '>=', $targetDate);
-                })->orWhereHas('attendances', function ($absQ) use ($targetDate) {
-                    $absQ->whereDate('date', $targetDate);
-                });
+            $isWeekendTarget = Carbon::parse($targetDate)->isWeekend();
+            $queryStudent->where(function ($q) use ($targetDate, $isWeekendTarget) {
+                if (!$isWeekendTarget) {
+                    $q->where(function ($periodQ) use ($targetDate) {
+                        $periodQ->where('start_date', '<=', $targetDate)
+                                ->where('end_date', '>=', $targetDate);
+                    })->orWhereHas('attendances', function ($absQ) use ($targetDate) {
+                        $absQ->whereDate('date', $targetDate);
+                    });
+                } else {
+                    // Sabtu & Minggu libur: hanya tampilkan jika ada catatan presensi aktual
+                    $q->whereHas('attendances', function ($absQ) use ($targetDate) {
+                        $absQ->whereDate('date', $targetDate);
+                    });
+                }
             });
         }
 
@@ -198,34 +206,138 @@ class EmployeeController extends Controller
         $logbookReviewEnabled = $logbookReviewEnabled === null || $logbookReviewEnabled === '1' || $logbookReviewEnabled === 'true';
 
         // Data review logbook (untuk tab Logbook Magang)
-        $logbookBase = (clone $logbookQuery);
-        if ($request->filled('status')) {
-            $logbookBase->where('status', $request->status);
-        }
-        // Filter tanggal: dukung rentang (dari/ke) seperti Rekap Presensi, fallback tanggal tunggal
         $logDari = $request->filled('dari') ? $request->dari : ($request->filled('tanggal') ? $request->tanggal : null);
         $logKe = $request->filled('ke') ? $request->ke : ($request->filled('tanggal') ? $request->tanggal : null);
-        if ($logDari && $logKe) {
-            if ($logDari > $logKe) { $tmp = $logDari; $logDari = $logKe; $logKe = $tmp; }
-            $logbookBase->whereBetween('date', [$logDari, $logKe]);
-        } elseif ($logDari) {
-            $logbookBase->whereDate('date', $logDari);
-        } elseif ($logKe) {
-            $logbookBase->whereDate('date', $logKe);
-        }
-        if ($request->filled('q')) {
-            $term = '%' . trim($request->q) . '%';
-            $logbookBase->whereHas('student', fn ($q) => $q
-                ->where('full_name', 'like', $term)
-                ->orWhere('institution', 'like', $term));
+        if ($logDari && $logKe && $logDari > $logKe) {
+            $tmp = $logDari; $logDari = $logKe; $logKe = $tmp;
         }
 
-        $logbooks = (clone $logbookBase)
-            ->with(['student.division', 'student.building', 'reviewer'])
-            ->orderByDesc('date')
-            ->orderByDesc('created_at')
-            ->paginate(15)
-            ->withQueryString();
+        $statusFilter = $request->status;
+        $useStudentScheduleRows = (!$statusFilter || $statusFilter === 'empty');
+
+        if ($useStudentScheduleRows) {
+            $todayCarbon = Carbon::today();
+            $hasExplicitDateFilter = (bool) ($logDari || $logKe);
+
+            $studentLogQuery = clone $baseStudentQuery;
+            if ($request->filled('q')) {
+                $term = '%' . trim($request->q) . '%';
+                $studentLogQuery->where(fn ($q) => $q->where('full_name', 'like', $term)->orWhere('institution', 'like', $term));
+            }
+
+            if ($hasExplicitDateFilter) {
+                $rangeStart = $logDari ?: $logKe;
+                $rangeEnd = $logKe ?: $logDari;
+                $studentLogQuery->where(function ($q) use ($rangeStart, $rangeEnd) {
+                    $q->where(function ($p) use ($rangeStart, $rangeEnd) {
+                        $p->where('start_date', '<=', $rangeEnd)
+                          ->where('end_date', '>=', $rangeStart);
+                    })->orWhereHas('logbooks', fn ($lq) => $lq->whereBetween('date', [$rangeStart, $rangeEnd]));
+                });
+                $scheduleStudents = $studentLogQuery
+                    ->with(['division', 'building', 'logbooks' => fn ($lq) => $lq->whereBetween('date', [$rangeStart, $rangeEnd])->with('reviewer')])
+                    ->orderBy('full_name', 'asc')
+                    ->get();
+                $effectiveStart = Carbon::parse($rangeStart)->startOfDay();
+                $effectiveEnd = Carbon::parse($rangeEnd)->startOfDay();
+            } else {
+                // Default tanpa filter tanggal: tampilkan seluruh hari kerja peserta dari start_date sampai end_date
+                $scheduleStudents = $studentLogQuery
+                    ->with(['division', 'building', 'logbooks.reviewer'])
+                    ->orderBy('full_name', 'asc')
+                    ->get();
+                $minStart = $scheduleStudents->map(fn ($s) => $s->getRawOriginal('start_date'))->filter()->map(fn ($d) => substr((string) $d, 0, 10))->min();
+                $maxEnd = $scheduleStudents->map(fn ($s) => $s->getRawOriginal('end_date'))->filter()->map(fn ($d) => substr((string) $d, 0, 10))->max();
+                $effectiveStart = $minStart ? Carbon::parse($minStart)->startOfDay() : $todayCarbon->copy()->startOfMonth();
+                $effectiveEnd = $maxEnd ? Carbon::parse($maxEnd)->startOfDay() : $todayCarbon->copy();
+            }
+
+            $cutoffH2 = $todayCarbon->copy()->subDays(2);
+            $combinedRows = collect();
+
+            if ($effectiveStart->lte($effectiveEnd)) {
+                $datesDesc = collect(\Carbon\CarbonPeriod::create($effectiveStart, $effectiveEnd)->toArray())
+                    ->sortByDesc(fn ($d) => $d->toDateString());
+
+                foreach ($datesDesc as $d) {
+                    $dateStr = $d->toDateString();
+                    $isWeekend = $d->isWeekend();
+
+                    foreach ($scheduleStudents as $st) {
+                        $existingLog = $st->logbooks->first(fn ($lb) => $lb->date && $lb->date->toDateString() === $dateStr);
+                        if ($existingLog) {
+                            if ($statusFilter !== 'empty') {
+                                $combinedRows->push($existingLog);
+                            }
+                            continue;
+                        }
+
+                        // Sabtu & Minggu libur: tidak dicatat jika kosong
+                        if ($isWeekend) {
+                            continue;
+                        }
+
+                        $rawStart = $st->getRawOriginal('start_date') ? substr((string) $st->getRawOriginal('start_date'), 0, 10) : null;
+                        $rawEnd = $st->getRawOriginal('end_date') ? substr((string) $st->getRawOriginal('end_date'), 0, 10) : null;
+                        $inPeriod = (!$rawStart || $dateStr >= $rawStart) && (!$rawEnd || $dateStr <= $rawEnd);
+
+                        if ($inPeriod) {
+                            $isMissed = $d->lte($cutoffH2);
+                            $isFuture = $d->gt($todayCarbon);
+                            $combinedRows->push((object) [
+                                'id' => null,
+                                'is_virtual' => true,
+                                'student' => $st,
+                                'date' => $d->copy(),
+                                'activity' => $isMissed
+                                    ? 'Tidak mengisi logbook (melewati batas H+1)'
+                                    : ($isFuture ? 'Jadwal magang mendatang' : 'Belum mengisi logbook'),
+                                'result' => null,
+                                'status' => $isMissed ? 'missed' : 'empty',
+                                'status_label' => $isMissed ? 'Kosong (Terlewat)' : ($isFuture ? 'Terjadwal' : 'Belum Mengisi'),
+                                'status_badge' => $isMissed
+                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                    : ($isFuture ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-gray-100 text-gray-600 border-gray-200'),
+                                'review_note' => null,
+                            ]);
+                        }
+                    }
+                }
+            }
+
+            $perPage = 15;
+            $currentPage = \Illuminate\Pagination\Paginator::resolveCurrentPage();
+            $pagedItems = $combinedRows->slice(($currentPage - 1) * $perPage, $perPage)->values();
+            $logbooks = new \Illuminate\Pagination\LengthAwarePaginator(
+                $pagedItems,
+                $combinedRows->count(),
+                $perPage,
+                $currentPage,
+                ['path' => $request->url(), 'query' => $request->query()]
+            );
+        } else {
+            $logbookBase = (clone $logbookQuery)->where('status', $statusFilter);
+            if ($logDari && $logKe) {
+                $logbookBase->whereBetween('date', [$logDari, $logKe]);
+            } elseif ($logDari) {
+                $logbookBase->whereDate('date', $logDari);
+            } elseif ($logKe) {
+                $logbookBase->whereDate('date', $logKe);
+            }
+            if ($request->filled('q')) {
+                $term = '%' . trim($request->q) . '%';
+                $logbookBase->whereHas('student', fn ($q) => $q
+                    ->where('full_name', 'like', $term)
+                    ->orWhere('institution', 'like', $term));
+            }
+
+            $logbooks = (clone $logbookBase)
+                ->with(['student.division', 'student.building', 'reviewer'])
+                ->orderByDesc('date')
+                ->orderByDesc('created_at')
+                ->paginate(15)
+                ->withQueryString();
+        }
 
         $logbookStats = [
             'total' => (clone $logbookQuery)->count(),
@@ -235,25 +347,27 @@ class EmployeeController extends Controller
             'today' => (clone $logbookQuery)->whereDate('date', \Carbon\Carbon::today())->count(),
         ];
 
-        $logbookPayload = $logbooks->getCollection()->map(function (\App\Models\Logbook $logbook) {
-            return [
-                'id' => $logbook->id,
-                'student' => $logbook->student->full_name ?? 'Peserta Magang',
-                'institution' => $logbook->student->institution ?: '-',
-                'division' => $logbook->student->division->nama_divisi ?? '-',
-                'date' => $logbook->date->locale('id')->translatedFormat('l, d F Y'),
-                'activity' => $logbook->activity,
-                'result' => $logbook->result,
-                'status' => $logbook->status,
-                'status_label' => $logbook->status_label,
-                'status_badge' => $logbook->status_badge,
-                'review_note' => $logbook->review_note,
-                'reviewer' => $logbook->reviewer->username ?? null,
-                'reviewed_at' => $logbook->reviewed_at?->locale('id')->translatedFormat('d M Y, H:i') . ' WIB',
-                'approve_url' => route('pegawai.logbook.approve', $logbook),
-                'reject_url' => route('pegawai.logbook.reject', $logbook),
-            ];
-        })->values();
+        $logbookPayload = $logbooks->getCollection()
+            ->filter(fn ($logbook) => !empty($logbook->id))
+            ->map(function (\App\Models\Logbook $logbook) {
+                return [
+                    'id' => $logbook->id,
+                    'student' => $logbook->student->full_name ?? 'Peserta Magang',
+                    'institution' => $logbook->student->institution ?: '-',
+                    'division' => $logbook->student->division->nama_divisi ?? '-',
+                    'date' => $logbook->date->locale('id')->translatedFormat('l, d F Y'),
+                    'activity' => $logbook->activity,
+                    'result' => $logbook->result,
+                    'status' => $logbook->status,
+                    'status_label' => $logbook->status_label,
+                    'status_badge' => $logbook->status_badge,
+                    'review_note' => $logbook->review_note,
+                    'reviewer' => $logbook->reviewer->username ?? null,
+                    'reviewed_at' => $logbook->reviewed_at?->locale('id')->translatedFormat('d M Y, H:i') . ' WIB',
+                    'approve_url' => route('pegawai.logbook.approve', $logbook),
+                    'reject_url' => route('pegawai.logbook.reject', $logbook),
+                ];
+            })->values();
 
         // Query berkas progres bulanan untuk review pegawai
         $progresQuery = StudentMonthlyProgress::with(['student.division', 'student.building', 'reviewer'])

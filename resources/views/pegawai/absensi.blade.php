@@ -535,7 +535,6 @@
                                 <thead class="text-[11px] text-gray-400 uppercase bg-[#fafafa] font-semibold border-b border-gray-100">
                                     <tr>
                                         <th scope="col" class="px-6 py-3.5">Calon Peserta / Kelompok</th>
-                                        <th scope="col" class="px-6 py-3.5">Divisi Tujuan</th>
                                         <th scope="col" class="px-6 py-3.5">Periode Magang</th>
                                         <th scope="col" class="px-6 py-3.5 text-center">Jumlah</th>
                                         <th scope="col" class="px-6 py-3.5 text-center">Status</th>
@@ -558,20 +557,12 @@
                                                     <div class="font-bold text-gray-900 text-sm">
                                                         {{ $p->tipe === 'kelompok' ? $p->nama_kelompok : ($p->anggotas->first()->nama_lengkap ?? $p->ketua->username) }}
                                                     </div>
-                                                    <div class="text-[11px] text-gray-500">
-                                                        Pendaftar: <strong>{{ $p->anggotas->first()->nama_lengkap ?? '-' }}</strong> ({{ '@' . $p->ketua->username }})
-                                                    </div>
+                                                    
                                                     <div class="text-[10px] text-gray-400">
                                                         {{ $p->anggotas->first()->asal_univ ?? '-' }}
                                                     </div>
                                                 </div>
                                             </div>
-                                        </td>
-
-                                        <td data-label="Divisi" class="px-6 py-4 font-semibold text-gray-800">
-                                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-black-800 text-xs">
-                                                {{ $p->divisi->nama_divisi }}
-                                            </span>
                                         </td>
 
                                         <td data-label="Periode" class="px-6 py-4">
@@ -932,9 +923,16 @@
                                                     </td>
                                                 </tr>
                                             @empty
+                                                @php
+                                                    $targetDateCheck = \Carbon\Carbon::parse($dari ?: ($activeTanggal ?: now()->toDateString()));
+                                                @endphp
                                                 <tr>
                                                     <td colspan="5" class="px-6 py-12 text-center text-gray-400">
-                                                        Belum ada siswa magang terdaftar di divisi/gedung ini.
+                                                        @if($targetDateCheck->isWeekend())
+                                                            Hari Libur Akhir Pekan (Sabtu / Minggu) — Tidak ada catatan presensi.
+                                                        @else
+                                                            Belum ada siswa magang terdaftar di divisi/gedung ini.
+                                                        @endif
                                                     </td>
                                                 </tr>
                                             @endforelse
@@ -2694,14 +2692,12 @@
                     <div>
                         <span class="text-gray-400 uppercase tracking-wider block mb-0.5 font-semibold text-[10px]">Divisi Tujuan:</span>
                         <strong class="text-gray-900 text-sm flex items-center gap-1.5">
-                            <i class="fa-solid fa-sitemap text-teal-600"></i>
-                            ${divisiNama}
+                        ${divisiNama}
                         </strong>
                     </div>
                     <div>
                         <span class="text-gray-400 uppercase tracking-wider block mb-0.5 font-semibold text-[10px]">Periode Magang:</span>
                         <strong class="text-gray-900 text-sm flex items-center gap-1.5">
-                            <i class="fa-solid fa-calendar text-blue-600"></i>
                             ${formatDateDMY(tglMulai)} s.d. ${formatDateDMY(tglSelesai)}
                         </strong>
                     </div>

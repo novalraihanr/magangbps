@@ -387,13 +387,45 @@ class LogbookController extends Controller
             $bulan = now()->month;
         }
 
-        $startDate = Carbon::createFromDate($tahun, $bulan, 1)->startOfMonth()->toDateString();
-        $endDate = Carbon::createFromDate($tahun, $bulan, 1)->endOfMonth()->toDateString();
+        $monthStart = Carbon::createFromDate($tahun, $bulan, 1)->startOfMonth();
+        $monthEnd = Carbon::createFromDate($tahun, $bulan, 1)->endOfMonth();
+        $startDate = $monthStart->toDateString();
+        $endDate = $monthEnd->toDateString();
 
-        $logbooks = Logbook::where('student_id', $student->id)
+        $existingLogs = Logbook::where('student_id', $student->id)
             ->whereBetween('date', [$startDate, $endDate])
             ->orderBy('date', 'asc')
-            ->get();
+            ->get()
+            ->keyBy(fn ($item) => $item->date->toDateString());
+
+        $cutoffH2 = Carbon::today()->subDays(2);
+        $internshipStart = $student->start_date ? Carbon::parse($student->start_date)->startOfDay() : null;
+        $internshipEnd = $student->end_date ? Carbon::parse($student->end_date)->endOfDay() : null;
+
+        $logbooks = collect();
+        foreach (\Carbon\CarbonPeriod::create($monthStart, $monthEnd) as $d) {
+            $dateStr = $d->toDateString();
+            if ($existingLogs->has($dateStr)) {
+                $logbooks->push($existingLogs->get($dateStr));
+                continue;
+            }
+
+            // Sabtu & Minggu libur: tidak dicatat jika kosong
+            if ($d->isWeekend()) {
+                continue;
+            }
+
+            $inPeriod = (!$internshipStart || $d->gte($internshipStart)) && (!$internshipEnd || $d->lte($internshipEnd));
+            // Jika sudah melewati H-2 (batas H+1 terlewat), catat tanggalnya dalam keadaan kosong
+            if ($inPeriod && $d->lte($cutoffH2)) {
+                $logbooks->push((object) [
+                    'date' => $d->copy(),
+                    'activity' => '',
+                    'result' => '',
+                    'is_empty' => true,
+                ]);
+            }
+        }
 
         $division = $student->division;
         $divisionName = $division ? $division->name : ($student->institution ?: 'BPS Kota Malang');

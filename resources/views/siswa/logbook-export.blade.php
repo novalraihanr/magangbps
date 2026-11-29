@@ -343,7 +343,8 @@
 <body>
     <div class="toolbar">
         <div class="toolbar-info">
-            <strong>Logbook Bulan:</strong> {{ $bulanNama }} {{ $tahun }} ({{ count($logbooks) }} catatan kegiatan terisi)
+            @php $filledLogCount = collect($logbooks)->filter(fn($l) => empty($l->is_empty))->count(); @endphp
+            <strong>Logbook Bulan:</strong> {{ $bulanNama }} {{ $tahun }} ({{ $filledLogCount }} catatan kegiatan terisi)
         </div>
         <div class="toolbar-actions">
             <button class="secondary" onclick="window.close()">Tutup Halaman</button>
@@ -422,8 +423,8 @@
                                 {{ \Carbon\Carbon::parse($log->date)->locale('id')->isoFormat('D MMMM Y') }}
                             </span>
                         </td>
-                        <td class="activity">{{ trim($log->activity) }}</td>
-                        <td class="result">{{ trim($log->result) ?: '-' }}</td>
+                        <td class="activity">{{ !empty($log->is_empty) ? '' : trim($log->activity) }}</td>
+                        <td class="result">{{ !empty($log->is_empty) ? '' : (trim($log->result) ?: '-') }}</td>
                     </tr>
                 @empty
                     <tr>

@@ -24,6 +24,9 @@ class RekapAbsensiExport implements FromArray, WithHeadings, ShouldAutoSize, Wit
 
         foreach ($this->siswas as $siswa) {
             if ($siswa->absensis->isEmpty()) {
+                if ($this->tanggal && Carbon::parse($this->tanggal)->isWeekend()) {
+                    continue;
+                }
                 $rows[] = $this->emptyRow($siswa->nama_lengkap);
                 continue;
             }
