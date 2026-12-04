@@ -23,19 +23,28 @@ class AppServiceProvider extends ServiceProvider
     $appUrl = config('app.url');
 
     if (!$this->app->runningInConsole()) {
-        $hostHeader = request()->header('host');
+        $hostHeader = request()->header('x-forwarded-host') ?: request()->header('host');
+        if ($hostHeader && str_contains($hostHeader, ',')) {
+            $hostHeader = trim(explode(',', $hostHeader)[0]);
+        }
+
+        $forwardedProto = request()->header('x-forwarded-proto');
         $scheme = (
-            request()->header('x-forwarded-proto') === 'https' ||
+            ($forwardedProto && str_contains(strtolower($forwardedProto), 'https')) ||
             request()->isSecure() ||
-            (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ||
-            str_starts_with((string) $appUrl, 'https://')
+            (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on')
         ) ? 'https' : 'http';
 
-        // Jika request membawa port di header Host (contoh: localhost:8082)
-        if ($hostHeader && str_contains($hostHeader, ':')) {
-            URL::forceRootUrl($scheme . '://' . $hostHeader);
+        $appPort = $appUrl ? parse_url($appUrl, PHP_URL_PORT) : null;
+
+        if (!empty($hostHeader)) {
+            // Jika akses lokal (localhost/127.0.0.1) kehilangan port karena web server internal, pertahankan port dari APP_URL
+            if (!str_contains($hostHeader, ':') && in_array($hostHeader, ['localhost', '127.0.0.1'], true) && $appPort) {
+                URL::forceRootUrl($scheme . '://' . $hostHeader . ':' . $appPort);
+            } else {
+                URL::forceRootUrl($scheme . '://' . $hostHeader);
+            }
         } elseif (!empty($appUrl)) {
-            // Jika port hilang karena web server internal Docker (port 80), gunakan APP_URL dari .env
             URL::forceRootUrl($appUrl);
         }
 

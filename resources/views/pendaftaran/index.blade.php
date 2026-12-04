@@ -609,99 +609,85 @@
                     }
                     @endphp
 
-                    <!-- LANGKAH 1: List Divisi (Hanya Nama & Deskripsi) -->
+                    <!-- LANGKAH 1: Pilih Divisi (Accordion: Deskripsi & Kerjaan/Aktivitas) -->
                     <div id="stepPilihDivisi" class="space-y-4">
-                        <div class="p-5 space-y-4">
+                        <div class="card p-5 bg-white space-y-4">
                             <div class="flex items-center justify-between pb-3 border-b border-gray-100">
-                                <div class="flex items-center gap-2.5">
-                                    <div>
-                                        <h4 class="text-xs font-bold text-gray-900">Pilih Divisi Magang</h4>
-                                        <p class="text-[11px] text-gray-400">Silakan klik divisi yang Anda minati untuk melihat deskripsi dan rincian kerjaan yang dilakukan.</p>
-                                    </div>
-                                </div>
+                                <div>
+                                    <h4 class="text-xs font-bold text-gray-900">Pilih Divisi Magang</h4>
+                                    <p class="text-[11px] text-gray-400">Klik divisi untuk melihat deskripsi serta kerjaan & aktivitas yang dilakukan, lalu pilih divisi.</p>
+                                </div>  
                             </div>
 
-                            <!-- Grid Kartu Divisi (Hanya Nama & Deskripsi) -->
-                            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                            <!-- Accordion Daftar Divisi -->
+                            <div class="space-y-2.5">
                                 @foreach($divisis as $div)
                                 @php
                                 $dInfo = $divisiDataMap[$div->id] ?? null;
                                 @endphp
-                                <div onclick="openDetailDivisi({{ $div->id }})"
-                                    id="divisiCard-{{ $div->id }}"
-                                    class="p-4 rounded-xl border border-gray-200 bg-[#fafafa] hover:border-gray-900 hover:bg-white hover:shadow-sm transition cursor-pointer group flex items-center justify-between gap-3">
+                                <div id="divisiAccordion-{{ $div->id }}"
+                                    class="divisi-accordion-item rounded-xl border border-gray-200 bg-[#fafafa] overflow-hidden transition-all">
+                                    <button type="button" onclick="toggleDivisiAccordion({{ $div->id }})"
+                                        class="w-full p-4 flex items-center justify-between gap-3 text-left hover:bg-white transition cursor-pointer group">
+                                        <div class="flex items-center gap-3 min-w-0">
+                                            <span class="w-8 h-8 rounded-lg bg-white border border-gray-200 group-hover:border-gray-900 text-gray-700 group-hover:text-black flex items-center justify-center text-xs shrink-0 transition">
+                                                <i class="fa-solid {{ $dInfo['icon'] ?? 'fa-sitemap' }}"></i>
+                                            </span>
+                                            <h5 class="text-xs font-bold text-gray-900 group-hover:text-black transition truncate">
+                                                {{ $div->nama_divisi }}
+                                            </h5>
+                                        </div>
+                                        <i id="divisiChevron-{{ $div->id }}" class="fa-solid fa-chevron-down text-xs text-gray-400 group-hover:text-gray-900 transition-transform duration-200 shrink-0"></i>
+                                    </button>
 
-                                    <h5 class="text-xs font-bold text-gray-900 group-hover:text-black transition">
-                                        {{ $div->nama_divisi }}
-                                    </h5>
+                                    <div id="divisiAccordionBody-{{ $div->id }}" class="divisi-accordion-body hidden border-t border-gray-100 bg-white p-4 sm:p-5 space-y-4">
+                                        <div class="space-y-1">
+                                            <span class="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Deskripsi Divisi</span>
+                                            <p class="text-xs text-gray-600 leading-relaxed">
+                                                {{ $dInfo['deskripsi'] ?? 'Pelayanan dan teknis operasional Badan Pusat Statistik.' }}
+                                            </p>
+                                        </div>
 
-                                    <i class="fa-solid fa-chevron-right text-xs text-gray-400 group-hover:text-gray-900 group-hover:translate-x-0.5 transition-all"></i>
+                                        <div class="space-y-2">
+                                            <h6 class="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+                                                Kerjaan & Aktivitas yang Dilakukan
+                                            </h6>
+                                            <div class="bg-gray-50/80 rounded-xl p-3.5 border border-gray-100">
+                                                <ul class="space-y-2">
+                                                    @foreach(($dInfo['tasks'] ?? []) as $task)
+                                                    <li class="flex items-start gap-2.5 text-xs text-gray-700 leading-relaxed">
+                                                        <i class="fa-solid fa-circle-check text-teal-600 text-xs mt-0.5 shrink-0"></i>
+                                                        <span>{{ $task }}</span>
+                                                    </li>
+                                                    @endforeach
+                                                </ul>
+                                            </div>
+                                        </div>
 
+                                        <div class="pt-3 border-t border-gray-100 flex justify-end">
+                                            <button type="button" onclick="proceedToFormulir({{ $div->id }})"
+                                                class="px-5 py-2.5 rounded-xl bg-gray-900 hover:bg-black text-white text-xs font-bold transition flex items-center gap-2 shadow-xs">
+                                                <span>Pilih Divisi Ini</span>
+                                                <i class="fa-solid fa-arrow-right text-xs"></i>
+                                            </button>
+                                        </div>
+                                    </div>
                                 </div>
                                 @endforeach
                             </div>
                         </div>
                     </div>
 
-                    <!-- LANGKAH 2: Halaman Rincian Divisi (Deskripsi & Kerjaan) -->
-                    <div id="stepDetailDivisi" class="hidden space-y-4">
-                        <div class="flex items-center justify-between">
+                    <!-- LANGKAH 2: Formulir Isi Tanggal & Kelompok / Individu -->
+                    <div id="stepFormulir" class="hidden space-y-5">
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
                             <button type="button" onclick="backToPilihDivisi()"
                                 class="px-3 py-1.5 rounded-lg border border-gray-200 text-gray-700 hover:text-black hover:bg-gray-50 text-xs font-medium transition flex items-center gap-1.5">
                                 <i class="fa-solid fa-arrow-left text-xs"></i>
-                                <span>Kembali ke Daftar Divisi</span>
+                                <span>Ganti Divisi</span>
                             </button>
-                            <span class="text-[11px] font-bold text-teal-700 bg-teal-50 px-2.5 py-1 rounded-lg border border-teal-200">
-                                Langkah 2: Informasi Divisi
-                            </span>
-                        </div>
-
-                        <div class="card p-6 bg-white space-y-5">
-                            <!-- Header Divisi -->
-                            <div class="flex items-start gap-4 pb-4 border-b border-gray-100">
-                                <div class="flex-1 min-w-0">
-                                    <h3 id="detailDivisiNama" class="text-sm md:text-base font-bold text-gray-900">Nama Divisi</h3>
-                                    <p id="detailDivisiDeskripsi" class="text-xs text-gray-600 mt-1 leading-relaxed">
-                                        <!-- Deskripsi via JS -->
-                                    </p>
-                                </div>
-                            </div>
-
-                            <!-- Kerjaan yang Dilakukan -->
-                            <div class="space-y-2.5">
-                                <div class="flex items-center gap-2">
-                                    <h4 class="text-xs font-bold text-gray-900 uppercase tracking-wider">
-                                        Kerjaan & Aktivitas yang Dilakukan
-                                    </h4>
-                                </div>
-                                <div class="bg-gray-50/80 rounded-xl p-4 border border-gray-100">
-                                    <ul id="detailDivisiTasksList" class="space-y-3 pl-1">
-                                        <!-- Task items via JS -->
-                                    </ul>
-                                </div>
-                            </div>
-
-                            <!-- Tombol Aksi di Bagian Bawah -->
-                            <div class="pt-4 border-t border-gray-100 flex items-center justify-end gap-3 flex-wrap">
-                                <button type="button" onclick="proceedToFormulir()"
-                                    class="px-5 py-2.5 rounded-xl bg-gray-900 hover:bg-black text-white text-xs font-bold transition flex items-center gap-2 shadow-xs">
-                                    <span>Daftar Divisi Ini</span>
-                                    <i class="fa-solid fa-arrow-right text-xs"></i>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- LANGKAH 3: Formulir Isi Tanggal & Kelompok / Individu -->
-                    <div id="stepFormulir" class="hidden space-y-5">
-                        <div class="flex items-center justify-between">
-                            <button type="button" onclick="backToDetailDivisi()"
-                                class="px-3 py-1.5 rounded-lg border border-gray-200 text-gray-700 hover:text-black hover:bg-gray-50 text-xs font-medium transition flex items-center gap-1.5">
-                                <i class="fa-solid fa-arrow-left text-xs"></i>
-                                <span>Kembali ke Detail Divisi</span>
-                            </button>
-                            <span class="text-[11px] font-bold text-teal-700 bg-teal-50 px-2.5 py-1 rounded-lg border border-teal-200">
-                                Langkah 3: Lengkapi Formulir
+                            <span id="formSelectedDivisiNama" class="text-[11px] font-bold text-teal-700 bg-teal-50 px-2.5 py-1 rounded-lg border border-teal-200">
+                                Langkah 2: Tentukan Periode Magang
                             </span>
                         </div>
 
@@ -1882,47 +1868,52 @@
             }
         });
 
-        function openDetailDivisi(id) {
-            const data = divisiDataMap[id];
-            if (!data) return;
-            currentSelectedDivisiId = id;
+        function toggleDivisiAccordion(id) {
+            const targetBody = document.getElementById(`divisiAccordionBody-${id}`);
+            const targetItem = document.getElementById(`divisiAccordion-${id}`);
+            const targetChevron = document.getElementById(`divisiChevron-${id}`);
+            if (!targetBody) return;
 
-            // Update isi Step 2
-            const iconEl = document.getElementById('detailDivisiIcon');
-            if (iconEl) iconEl.className = 'fa-solid ' + (data.icon || 'fa-sitemap');
+            const isCurrentlyOpen = !targetBody.classList.contains('hidden');
 
-            const namaEl = document.getElementById('detailDivisiNama');
-            if (namaEl) namaEl.textContent = data.nama;
+            // Tutup semua accordion lain
+            document.querySelectorAll('.divisi-accordion-body').forEach(el => el.classList.add('hidden'));
+            document.querySelectorAll('.divisi-accordion-item').forEach(el => {
+                el.classList.remove('border-gray-900', 'shadow-sm');
+                el.classList.add('border-gray-200');
+            });
+            document.querySelectorAll('[id^="divisiChevron-"]').forEach(el => el.classList.remove('rotate-180'));
 
-            const deskripsiEl = document.getElementById('detailDivisiDeskripsi');
-            if (deskripsiEl) deskripsiEl.textContent = data.deskripsi;
+            if (!isCurrentlyOpen) {
+                targetBody.classList.remove('hidden');
+                if (targetItem) {
+                    targetItem.classList.remove('border-gray-200');
+                    targetItem.classList.add('border-gray-900', 'shadow-sm');
+                }
+                if (targetChevron) targetChevron.classList.add('rotate-180');
+                currentSelectedDivisiId = id;
 
-            const tasksListEl = document.getElementById('detailDivisiTasksList');
-            if (tasksListEl) {
-                tasksListEl.innerHTML = '';
-                (data.tasks || []).forEach(task => {
-                    const li = document.createElement('li');
-                    li.className = 'flex items-start gap-2.5 text-xs text-gray-700 leading-relaxed';
-                    li.innerHTML = '<i class="fa-solid fa-circle-check text-teal-600 text-xs mt-0.5 shrink-0"></i> <span>' + task + '</span>';
-                    tasksListEl.appendChild(li);
+                // Geser halus ke tengah container/layar jika accordion belum berada di posisi tengah
+                requestAnimationFrame(() => {
+                    if (!targetItem) return;
+                    const scrollBox = document.querySelector('.custom-scrollbar.overflow-y-auto');
+                    const rect = targetItem.getBoundingClientRect();
+                    const boxRect = scrollBox ? scrollBox.getBoundingClientRect() : { top: 0, height: window.innerHeight };
+                    const itemCenter = rect.top + rect.height / 2;
+                    const boxCenter = boxRect.top + boxRect.height / 2;
+                    if (Math.abs(itemCenter - boxCenter) > 40) {
+                        targetItem.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+                    }
                 });
             }
+        }
 
-            // Tampilkan Step 2, sembunyikan Step 1 dan Step 3
-            document.getElementById('stepPilihDivisi')?.classList.add('hidden');
-            document.getElementById('stepDetailDivisi')?.classList.remove('hidden');
-            document.getElementById('stepFormulir')?.classList.add('hidden');
-
-            const container = document.querySelector('.custom-scrollbar.overflow-y-auto') || window;
-            container.scrollTo({
-                top: 0,
-                behavior: 'smooth'
-            });
+        function openDetailDivisi(id) {
+            toggleDivisiAccordion(id);
         }
 
         function backToPilihDivisi() {
             document.getElementById('stepPilihDivisi')?.classList.remove('hidden');
-            document.getElementById('stepDetailDivisi')?.classList.add('hidden');
             document.getElementById('stepFormulir')?.classList.add('hidden');
 
             const container = document.querySelector('.custom-scrollbar.overflow-y-auto') || window;
@@ -1933,11 +1924,7 @@
         }
 
         function backToDetailDivisi() {
-            if (currentSelectedDivisiId) {
-                openDetailDivisi(currentSelectedDivisiId);
-            } else {
-                backToPilihDivisi();
-            }
+            backToPilihDivisi();
         }
 
         function proceedToFormulir(id) {
@@ -1953,21 +1940,12 @@
 
             const data = divisiDataMap[targetId];
             if (data) {
-                const iconEl = document.getElementById('formSelectedDivisiIcon');
-                if (iconEl) iconEl.className = 'fa-solid ' + (data.icon || 'fa-sitemap');
-
                 const namaEl = document.getElementById('formSelectedDivisiNama');
-                if (namaEl) namaEl.textContent = data.nama;
-
-                const descEl = document.getElementById('formSelectedDivisiDesc');
-                if (descEl) {
-                    descEl.textContent = data.deskripsi || 'Divisi penempatan magang BPS Kota Malang';
-                }
+                if (namaEl) namaEl.textContent = 'Divisi: ' + data.nama;
             }
 
-            // Tampilkan Step 3, sembunyikan Step 1 dan Step 2
+            // Tampilkan Formulir (Periode Magang), sembunyikan Accordion Pilih Divisi
             document.getElementById('stepPilihDivisi')?.classList.add('hidden');
-            document.getElementById('stepDetailDivisi')?.classList.add('hidden');
             document.getElementById('stepFormulir')?.classList.remove('hidden');
 
             updateFormState();

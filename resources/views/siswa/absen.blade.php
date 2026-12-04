@@ -1488,7 +1488,7 @@
 
                 let statusHelpText = '';
                 if (m.status === 'approved') statusHelpText = '<i class="fa-solid fa-circle-check text-emerald-500"></i> Berkas telah diverifikasi & disetujui.';
-                else if (m.status === 'pending') statusHelpText = '<i class="fa-solid fa-clock text-amber-500"></i> Menunggu pengecekan oleh pegawai.';
+                else if (m.status === 'pending') statusHelpText = '<i class="fa-solid fa-clock text-amber-500"></i> Berkas yang di kirim akan di chek kembali.';
                 else if (m.status === 'rejected') statusHelpText = '<i class="fa-solid fa-triangle-exclamation text-rose-500"></i> Perlu perbaikan berkas.';
                 else statusHelpText = '<i class="fa-solid fa-circle-info text-gray-400"></i> Silakan upload berkas bertandatangan.';
 

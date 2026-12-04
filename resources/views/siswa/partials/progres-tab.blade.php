@@ -11,7 +11,7 @@
                         <span>Progres Berkas Magang Bulanan</span>
                     </h3>
                     <p class="text-xs text-gray-400 mt-0.5">
-                        Unggah berkas logbook yang telah ditandatangani Ketua Divisi setiap bulannya untuk memenuhi syarat magang.
+                        Unggah berkas logbook yang telah ditandatangani setiap bulannya untuk memenuhi syarat magang.
                     </p>
                 </div>
                 <button type="button" onclick="loadProgresData()"
@@ -83,7 +83,7 @@
                                     @if($m['status'] === 'approved')
                                         <i class="fa-solid fa-circle-check text-emerald-500"></i> Berkas telah diverifikasi & disetujui.
                                     @elseif($m['status'] === 'pending')
-                                        <i class="fa-solid fa-clock text-amber-500"></i> Menunggu pengecekan oleh pegawai.
+                                        <i class="fa-solid fa-clock text-amber-500"></i> Berkas yang di kirim akan di chek kembali.
                                     @elseif($m['status'] === 'rejected')
                                         <i class="fa-solid fa-triangle-exclamation text-rose-500"></i> Perlu perbaikan berkas.
                                     @else
